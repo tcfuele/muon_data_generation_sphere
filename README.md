@@ -1,5 +1,9 @@
 # $\mu$-Net: ConvNeXt-Based U-Nets for Muon Tomography
 
+This project was forked from https://github.com/jedlimlx/Muons-Data-Generation and does create data for scattering muons on sperical objects.
+My modifications preserve the original approach and "cut" the perlin noise cube into a sphere. The only modifications where done to this `README` and the `run.py`.
+Changes are tracked at the top of the files. - Timo Füle 2026
+
 This is the code for the data generation for the paper, $\mu$-Net: ConvNeXt-Based U-Nets for Muon Tomography. 
 The code for this paper can be found at https://github.com/jedlimlx/Muon-Tomography-AI/. 
 The dataset is found at https://www.kaggle.com/datasets/tomandjerry2005/muons-scattering-dataset.

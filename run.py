@@ -1,3 +1,11 @@
+#Modifications Copyright 2026 Timo Füle
+#Licensed under the Apache License, Version 2.0.
+#CHANGELOG:
+#Add function: generate_perlin_noise_3d_sphere()
+#Comment out function generate_fractal_noise_3d
+#Change generate_fractal_noise_3d to use the sphere function
+#Changes and refactor for simulation parameters, like ROOT, NSAMPLES (was magic number 20000 before)
+
 import os
 import tqdm
 import random
@@ -7,7 +15,8 @@ import numpy as np
 import tensorflow as tf
 
 RESOLUTION = 64
-ROOT = "/mnt/d/muons_data/funny"
+NSAMPLES = 20000
+ROOT = "./"
 
 
 def rotate_cube(cuberay):
@@ -128,6 +137,81 @@ def generate_fractal_noise_2d(batch_size, shape, res, init_frequency=1, octaves=
     return noise / scaling
 
 
+#def generate_fractal_noise_3d(shape, res, octaves=1, persistence=0.5):
+#    """
+#    Generates Perlin noise of different frequencies
+#    Args:
+#        shape: shape of output image
+#        res: resolution of Perlin noise of the lowest frequency
+#        octaves: number of different frequencies'
+#        persistence: amount to decrease amplitude by after frequency increases
+#
+#    Returns:
+#        3D image
+#    """
+#    noise = tf.zeros(shape=shape)
+#    frequency = 1
+#    amplitude = 1.0
+#    scaling = 0
+#    for _ in range(octaves):
+#        scaling += amplitude
+#        noise += amplitude * generate_perlin_noise_3d(shape,
+#                                                      (frequency * res[0], frequency * res[1], frequency * res[2]))
+#        frequency *= 2
+#        amplitude *= persistence
+#
+#    return noise * 0.5 / scaling
+
+
+def generate_perlin_noise_3d_sphere(shape, res, radius=None):
+    """
+    Generates 3D Perlin noise constrained to a sphere.
+
+    Args:
+        shape: (D, H, W) cuboid output shape
+        res: resolution of Perlin noise grid
+        radius: sphere radius (default = min(shape)/2)
+
+    Returns:
+        3D tensor containing Perlin noise inside a sphere,
+        0 outside the sphere.
+    """
+
+    # Generate regular cube noise
+    noise = generate_perlin_noise_3d(shape, res)
+
+    # Create coordinate grid centered at volume center
+    z = tf.range(shape[0], dtype=tf.float32)
+    y = tf.range(shape[1], dtype=tf.float32)
+    x = tf.range(shape[2], dtype=tf.float32)
+
+    zz, yy, xx = tf.meshgrid(z, y, x, indexing="ij")
+
+    center = [
+        (shape[0] - 1) / 2.0,
+        (shape[1] - 1) / 2.0,
+        (shape[2] - 1) / 2.0,
+    ]
+
+    # Compute distance from center
+    dist = tf.sqrt(
+        (zz - center[0])**2 +
+        (yy - center[1])**2 +
+        (xx - center[2])**2
+    )
+
+    # Set default radius
+    if radius is None:
+        radius = min(shape) / 2.0
+
+    # Create spherical mask
+    mask = tf.cast(dist <= radius, tf.float32)
+
+    # Apply mask
+    spherical_noise = noise * mask
+
+    return spherical_noise
+
 def generate_fractal_noise_3d(shape, res, octaves=1, persistence=0.5):
     """
     Generates Perlin noise of different frequencies
@@ -146,12 +230,15 @@ def generate_fractal_noise_3d(shape, res, octaves=1, persistence=0.5):
     scaling = 0
     for _ in range(octaves):
         scaling += amplitude
-        noise += amplitude * generate_perlin_noise_3d(shape,
+#        noise += amplitude * generate_perlin_noise_3d(shape,
+#                                                      (frequency * res[0], frequency * res[1], frequency * res[2]))
+        noise += amplitude * generate_perlin_noise_3d_sphere(shape,
                                                       (frequency * res[0], frequency * res[1], frequency * res[2]))
         frequency *= 2
         amplitude *= persistence
 
     return noise * 0.5 / scaling
+
 
 
 def thread_function(thread_num, i, voxels):
@@ -168,14 +255,14 @@ def thread_function(thread_num, i, voxels):
 
 
 if __name__ == "__main__":
-    num_threads = 2
+    num_threads = 32
 
     # Copying the macro files
     os.system("cp macros/* ./")
 
     i = 0
-    pbar = tqdm.tqdm(total=20000)
-    while i < 20000:
+    pbar = tqdm.tqdm(total=NSAMPLES)
+    while i < NSAMPLES:
         threads = []
         for j in range(num_threads):
             voxels = np.zeros((RESOLUTION, RESOLUTION, RESOLUTION), dtype=np.int32)
@@ -232,4 +319,4 @@ if __name__ == "__main__":
             pbar.update(1)
 
     # Deleting the macro files
-    os.system("rm run.mac vis.mac")
+    #os.system("rm run.mac vis.mac") Wont run rm on my system! lol
