@@ -15,8 +15,8 @@ import numpy as np
 import tensorflow as tf
 
 RESOLUTION = 64
-NSAMPLES = 20000
-ROOT = "./"
+NSAMPLES = 5
+ROOT = "./full_sphere"
 
 
 def rotate_cube(cuberay):
@@ -163,7 +163,7 @@ def generate_fractal_noise_2d(batch_size, shape, res, init_frequency=1, octaves=
 #    return noise * 0.5 / scaling
 
 
-def generate_perlin_noise_3d_sphere(shape, res, radius=None):
+def generate_perlin_noise_3d_sphere(shape, res, radius=None, filled=False):
     """
     Generates 3D Perlin noise constrained to a sphere.
 
@@ -178,6 +178,9 @@ def generate_perlin_noise_3d_sphere(shape, res, radius=None):
     """
 
     # Generate regular cube noise
+
+
+
     noise = generate_perlin_noise_3d(shape, res)
 
     # Create coordinate grid centered at volume center
@@ -211,6 +214,50 @@ def generate_perlin_noise_3d_sphere(shape, res, radius=None):
     spherical_noise = noise * mask
 
     return spherical_noise
+
+def fill_zeros_inside_sphere(voxels, radius=None):
+    """
+    Replaces zero values with 21 (last material in list) inside a sphere.
+    Args:
+        voxels: 3D tensor (D, H, W)
+        radius: sphere radius (default = min(shape)/2)
+    Returns:
+        Modified voxel tensor
+    """
+
+    shape = tf.shape(voxels)
+
+    #Coordinate system
+    z = tf.range(RESOLUTION, dtype=tf.float32)
+    y = tf.range(RESOLUTION, dtype=tf.float32)
+    x = tf.range(RESOLUTION, dtype=tf.float32)
+
+    zz, yy, xx = tf.meshgrid(z, y, x, indexing="ij")
+
+    center = [
+        (tf.cast(RESOLUTION, tf.float32) - 1) / 2.0,
+        (tf.cast(RESOLUTION, tf.float32) - 1) / 2.0,
+        (tf.cast(RESOLUTION, tf.float32) - 1) / 2.0,
+    ]
+
+    # Compute distance from center
+    dist = tf.sqrt(
+        (zz - center[0])**2 +
+        (yy - center[1])**2 +
+        (xx - center[2])**2
+    )
+
+    # Default radius
+    if radius is None:
+        radius = tf.reduce_min(tf.cast(shape, tf.float32)) / 2.0
+
+    #Make mask inside sphere and value is 0, then replace value 0 inside sphere with 22
+    inside_sphere = dist <= radius
+    condition = tf.logical_and(inside_sphere, tf.equal(voxels, 0))
+    filled_voxels = tf.where(condition, 21, voxels)
+
+    return filled_voxels.numpy()
+
 
 def generate_fractal_noise_3d(shape, res, octaves=1, persistence=0.5):
     """
@@ -255,7 +302,7 @@ def thread_function(thread_num, i, voxels):
 
 
 if __name__ == "__main__":
-    num_threads = 32
+    num_threads = 4
 
     # Copying the macro files
     os.system("cp macros/* ./")
@@ -267,8 +314,8 @@ if __name__ == "__main__":
         for j in range(num_threads):
             voxels = np.zeros((RESOLUTION, RESOLUTION, RESOLUTION), dtype=np.int32)
 
-            # list of materials by radiation length
-            radiation_lengths = [
+            # list of materials by radiation length 
+            radiation_lengths = [ #G4_SILICON_DIOXIDE SiO_2 for rock
                 49.834983498349835,  # benzene
                 49.82309830679809,   # methanol
                 36.08,               # water
@@ -289,7 +336,8 @@ if __name__ == "__main__":
                 0.6609442060085837,  # polonium
                 0.5612334801762114,  # lead
                 0.33436853002070394, # gold
-                0.316622691292876    # uranium
+                0.316622691292876,    # uranium
+                21.0                 #Placeholder for Silicone Dioxide
             ]
 
             # Converting to voxels
@@ -304,6 +352,8 @@ if __name__ == "__main__":
                 noise = generate_fractal_noise_3d((RESOLUTION, RESOLUTION, RESOLUTION), (2, 2, 2), octaves=3)
                 noise = (noise - tf.math.reduce_mean(noise)) / tf.math.reduce_std(noise)
                 voxels = voxels + value * ((noise.numpy() > threshold) & (voxels == 0)).astype("int32")
+
+                voxels = fill_zeros_inside_sphere(voxels).astype("int32") #Can't fill the sphere before perlin, since the noise "propagates"
 
             # voxels = np.load(f"{ROOT}/voxels/run_{i}.npy")
 

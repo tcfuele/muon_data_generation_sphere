@@ -62,7 +62,8 @@ G4VPhysicalVolume *DetectorConstruction::Construct() {
             "G4_Po",
             "G4_Pb",
             "G4_Au",
-            "G4_U"
+            "G4_U",
+            "G4_SILICON_DIOXIDE"
     };
 
     auto *solidVoxel = new G4Box("voxel", voxelSize/2, voxelSize/2, voxelSize/2);
